@@ -74,10 +74,13 @@ import net.coreprotect.CoreProtect;
 import net.coreprotect.bukkit.BukkitAdapter;
 import net.coreprotect.config.Config;
 import net.coreprotect.consumer.Queue;
+import net.coreprotect.listener.player.EntityInteractionListener;
 import net.coreprotect.paper.PaperAdapter;
 import net.coreprotect.spigot.SpigotAdapter;
 import net.coreprotect.thread.CacheHandler;
 import net.coreprotect.thread.Scheduler;
+import net.coreprotect.utility.EntitySpawnTracking;
+import net.coreprotect.utility.entity.LivingEntityDetails;
 import net.coreprotect.utility.serialize.ItemMetaHandler;
 
 public final class EntityDeathListener extends Queue implements Listener {
@@ -281,13 +284,9 @@ public final class EntityDeathListener extends Queue implements Listener {
             List<Object> age = new ArrayList<>();
             List<Object> tame = new ArrayList<>();
             List<Object> attributes = new ArrayList<>();
-            List<Object> details = new ArrayList<>();
+            List<Object> details = LivingEntityDetails.serialize(entity);
             List<Object> info = new ArrayList<>();
             EntityType type = entity_type;
-
-            // Basic LivingEntity attributes
-            details.add(entity.getRemoveWhenFarAway());
-            details.add(entity.getCanPickupItems());
 
             if (entity instanceof Ageable) {
                 Ageable ageable = (Ageable) entity;
@@ -365,6 +364,8 @@ public final class EntityDeathListener extends Queue implements Listener {
             else if (entity instanceof Pig) {
                 Pig pig = (Pig) entity;
                 info.add(pig.hasSaddle());
+                BukkitAdapter.ADAPTER.getEntityMeta(entity, info);
+                PaperAdapter.ADAPTER.getEntityMeta(entity, info);
             }
             else if (entity instanceof Sheep) {
                 Sheep sheep = (Sheep) entity;
@@ -557,6 +558,7 @@ public final class EntityDeathListener extends Queue implements Listener {
             }
             else {
                 BukkitAdapter.ADAPTER.getEntityMeta(entity, info);
+                PaperAdapter.ADAPTER.getEntityMeta(entity, info);
             }
 
             data.add(age);
@@ -566,6 +568,9 @@ public final class EntityDeathListener extends Queue implements Listener {
             data.add(entity.getCustomName());
             data.add(attributes);
             data.add(details);
+            if (EntitySpawnTracking.isTracked(entity)) {
+                data.add(entity.getUniqueId().toString());
+            }
 
             if (!(entity instanceof Player)) {
                 Queue.queueEntityKill(e, entity.getLocation(), data, type);
@@ -639,6 +644,12 @@ public final class EntityDeathListener extends Queue implements Listener {
         LivingEntity entity = event.getEntity();
         if (entity == null) {
             return;
+        }
+
+        if (EntitySpawnTracking.isTrackedOrPendingIdentity(entity)) {
+            EntityInteractionListener.flushPendingInteractions(entity);
+            Queue.queueEntitySpawnRemoved(entity);
+            EntitySpawnTracking.clearTracking(entity.getUniqueId());
         }
 
         logEntityDeath(entity, null);
